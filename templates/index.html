@@ -1,49 +1,121 @@
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Quick Note Application</title>
-    <link rel="stylesheet"
-    href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="/static/style.css">
 </head>
 
 <body>
 
 <div class="container">
 
-    <h1>Quick Note Application</h1>
+    <h1>Quick Notes</h1>
+    <p>Write your thoughts and save them!</p>
 
-    <form method="POST">
-
-        <textarea name="note"
+    <textarea
+        id="noteInput"
         placeholder="Write your note here..."
-        required></textarea>
+    ></textarea>
 
-        <button type="submit">Save Note</button>
+    <button onclick="saveNote()">Save Note</button>
 
-    </form>
+    <p id="message"></p>
 
-    <h2>My Saved Notes</h2>
+    <h2>Saved Notes</h2>
 
-    {% for note in notes %}
-
-    <div class="note">
-
-        <p>{{ note['content'] }}</p>
-
-        <form method="POST"
-        action="{{ url_for('delete', id=note['id']) }}">
-
-            <button class="delete">Delete</button>
-
-        </form>
-
-    </div>
-
-    {% endfor %}
+    <div id="notesList"></div>
 
 </div>
 
+<script>
+
+async function saveNote() {
+
+    const input = document.getElementById("noteInput");
+    const message = document.getElementById("message");
+
+    if (!input.value.trim()) {
+        message.textContent = "Please enter a note!";
+        return;
+    }
+
+    try {
+
+        const response = await fetch("/notes", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                text: input.value
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            message.textContent = result.error;
+            return;
+        }
+
+        message.textContent = result.message;
+        input.value = "";
+
+        loadNotes();
+
+    } catch (error) {
+        message.textContent = "Error saving note!";
+    }
+}
+
+
+async function loadNotes() {
+
+    const list = document.getElementById("notesList");
+
+    try {
+
+        const response = await fetch("/notes");
+        const notes = await response.json();
+
+        list.replaceChildren();
+
+        if (notes.length === 0) {
+            list.textContent = "No notes available.";
+            return;
+        }
+
+        notes.forEach(note => {
+
+            const card = document.createElement("div");
+            card.className = "note-card";
+
+            const content = document.createElement("p");
+            content.textContent = note.text;
+
+            const date = document.createElement("small");
+            date.textContent = new Date(
+                note.created_at
+            ).toLocaleString();
+
+            card.appendChild(content);
+            card.appendChild(date);
+
+            list.appendChild(card);
+
+        });
+
+    } catch (error) {
+        list.textContent = "Unable to load notes.";
+    }
+}
+
+loadNotes();
+
+</script>
+
 </body>
 </html>
-
