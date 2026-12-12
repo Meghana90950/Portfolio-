@@ -1,41 +1,72 @@
 
-
-from flask import Flask, render_template, request, redirect
+from flask import Flask, render_template, request, jsonify
 import sqlite3
+from pathlib import Path
+from datetime import datetime, timezone
 
 app = Flask(__name__)
 
-# Create database
-def create_database():
-    conn = sqlite3.connect("notes.db")
+DB_PATH = Path(__file__).parent / "notes.db"
+
+
+def get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    conn = get_db()
+
     conn.execute("""
         CREATE TABLE IF NOT EXISTS notes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            content TEXT NOT NULL
+            text TEXT NOT NULL,
+            created_at TEXT NOT NULL
         )
     """)
+
     conn.commit()
     conn.close()
 
-# Home page
-@app.route("/", methods=["GET", "POST"])
+
+@app.route("/")
 def home():
+    return render_template("index.html")
 
-    if request.method == "POST":
-        note = request.form["note"]
 
-        conn = sqlite3.connect("notes.db")
-        conn.execute(
-            "INSERT INTO notes (content) VALUES (?)",
-            (note,)
-        )
-        conn.commit()
-        conn.close()
+# Save note API
+@app.route("/notes", methods=["POST"])
+def save_note():
 
-        return redirect("/")
+    data = request.get_json(silent=True) or {}
+    text = data.get("text", "")
 
-    conn = sqlite3.connect("notes.db")
-    conn.row_factory = sqlite3.Row
+    if not isinstance(text, str) or not text.strip():
+        return jsonify({
+            "error": "Note cannot be empty!"
+        }), 400
+
+    conn = get_db()
+
+    conn.execute(
+        "INSERT INTO notes (text, created_at) VALUES (?, ?)",
+        (text.strip(), datetime.now(timezone.utc).isoformat())
+    )
+
+    conn.commit()
+    conn.close()
+
+    return jsonify({
+        "message": "Note saved successfully!"
+    }), 201
+
+
+# Get all notes API
+@app.route("/notes", methods=["GET"])
+def get_notes():
+
+    conn = get_db()
 
     notes = conn.execute(
         "SELECT * FROM notes ORDER BY id DESC"
@@ -43,22 +74,19 @@ def home():
 
     conn.close()
 
-    return render_template("index.html", notes=notes)
+    return jsonify([
+        {
+            "id": note["id"],
+            "text": note["text"],
+            "created_at": note["created_at"]
+        }
+        for note in notes
+    ])
 
 
-# Delete note
-@app.route("/delete/<int:id>", methods=["POST"])
-def delete(id):
-
-    conn = sqlite3.connect("notes.db")
-    conn.execute("DELETE FROM notes WHERE id = ?", (id,))
-    conn.commit()
-    conn.close()
-
-    return redirect("/")
+init_db()
 
 
 if __name__ == "__main__":
-    create_database()
-    app.run(debug=True)
-  
+    app.run(host="0.0.0.0", port=5000, debug=True)
+    
